@@ -93,7 +93,9 @@ internal static class Program
 
         try
         {
+            AppLog.Info($"启动 PID {Environment.ProcessId}，托盘启动 {startHidden}");
             Application.Run(new MainForm(startHidden));
+            AppLog.Info($"消息循环结束 PID {Environment.ProcessId}");
         }
         catch (Exception ex)
         {

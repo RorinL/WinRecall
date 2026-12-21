@@ -105,32 +105,12 @@ public static class ScreenLocator
     }
 
     /// <summary>
-    /// 判断规则的记忆目标是否是主屏。
-    /// 用于自动记忆的“主屏毒化保护”：规则目标为虚拟屏时，不应把主屏坐标写回规则。
-    /// 无法解析（虚拟屏离线）时返回 false，即按“非主屏”保守处理。
+    /// 离线时不学习临时位置，非主屏规则不学习主屏位置。
     /// </summary>
-    public static bool RuleTargetsPrimary(WindowRule rule, AppConfigData config)
+    public static bool CanLearnOnScreen(WindowRule rule, Screen current)
     {
-        Screen? live = FindByDeviceName(rule.ScreenId) ?? FindBySignature(rule.ScreenSignature);
-        if (live != null)
-        {
-            return live.Primary;
-        }
-
-        Screen? primary = Screen.PrimaryScreen;
-        if (primary == null)
-        {
-            return true;
-        }
-
-        if (!string.IsNullOrEmpty(rule.ScreenId) &&
-            string.Equals(rule.ScreenId, primary.DeviceName, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        return !string.IsNullOrEmpty(config.TargetScreenId) &&
-               string.Equals(config.TargetScreenId, primary.DeviceName, StringComparison.OrdinalIgnoreCase);
+        Screen? target = FindByDeviceName(rule.ScreenId) ?? FindBySignature(rule.ScreenSignature);
+        return target != null && (!current.Primary || target.Primary);
     }
 
     public static Rectangle ClampIntoWorkingArea(Rectangle desired, Rectangle workingArea)

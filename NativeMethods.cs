@@ -21,11 +21,6 @@ internal static class NativeMethods
 
     public const int OBJID_WINDOW = 0;
 
-    // ---- 消息 ----
-    public const uint WM_GETTEXT = 0x000D;
-    public const uint SMTO_BLOCK = 0x0001;
-    public const uint SMTO_ABORTIFHUNG = 0x0002;
-
     public const uint GA_ROOT = 2;
 
     // ---- 窗口样式 ----
@@ -218,15 +213,8 @@ internal static class NativeMethods
 
     public static long GetExStyle(IntPtr hWnd) => GetWindowLongPtr(hWnd, GWL_EXSTYLE).ToInt64();
 
-    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern IntPtr SendMessageTimeoutText(
-        IntPtr hWnd,
-        uint msg,
-        IntPtr wParam,
-        StringBuilder lParam,
-        uint fuFlags,
-        uint uTimeout,
-        out IntPtr lpdwResult);
+    [DllImport("user32.dll", EntryPoint = "GetWindowTextW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int GetWindowTextInternal(IntPtr hwnd, StringBuilder text, int capacity);
 
     [DllImport("user32.dll", EntryPoint = "GetClassNameW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern int GetClassNameInternal(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
@@ -273,41 +261,14 @@ internal static class NativeMethods
     // ---- 安全包装 ----
 
     /// <summary>
-    /// 跨进程取窗口标题。带 SMTO_ABORTIFHUNG|SMTO_BLOCK 和超时，避免目标窗口挂起时卡死调用方。
-    /// 返回空字符串表示失败、超时或标题确实为空。
+    /// 读取跨进程顶层窗口的系统标题，避免同步等待目标程序处理 WM_GETTEXT。
     /// </summary>
-    public static string TryGetWindowText(IntPtr hwnd, uint timeoutMs = 120)
+    public static string TryGetWindowText(IntPtr hwnd)
     {
-        const int maxChars = 1024;
-        if (hwnd == IntPtr.Zero)
-        {
-            return string.Empty;
-        }
-
-        try
-        {
-            var buffer = new StringBuilder(maxChars);
-            IntPtr ok = SendMessageTimeoutText(
-                hwnd,
-                WM_GETTEXT,
-                (IntPtr)maxChars,
-                buffer,
-                SMTO_ABORTIFHUNG | SMTO_BLOCK,
-                timeoutMs,
-                out _);
-
-            if (ok == IntPtr.Zero)
-            {
-                return string.Empty;
-            }
-
-            string text = buffer.ToString();
-            return text.Length > maxChars - 1 ? text[..(maxChars - 1)] : text;
-        }
-        catch
-        {
-            return string.Empty;
-        }
+        if (hwnd == IntPtr.Zero) return string.Empty;
+        var buffer = new StringBuilder(1024);
+        return GetWindowTextInternal(hwnd, buffer, buffer.Capacity) > 0
+            ? buffer.ToString() : string.Empty;
     }
 
     public static string GetClassNameSafe(IntPtr hwnd)

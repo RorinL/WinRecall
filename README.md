@@ -12,6 +12,10 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 
 构建产物在 `bin\Release\net8.0-windows\`，发布产物在 `bin\Release\net8.0-windows\win-x64\publish\`。
 
+## 回归测试
+
+在 Windows 上运行 `dotnet run --project tests/Regression.csproj` 和 `.\tests\verify-window-routing.ps1`。行为测试使用测试输出目录内的独立配置，不修改用户规则。
+
 ## 为什么需要清单文件
 
 `app.manifest` 里声明了两件关键事情：
@@ -27,7 +31,8 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 
 - 默认：`%APPDATA%\WinRecall\config.json`
 - 便携模式：把 `config.json` 放在 `WinRecall.exe` 同目录即可（存在即启用）
-- 日志：`%APPDATA%\WinRecall\winrecall.log`，界面不再显示，最多保留 500 行；超过后自动清空重新记录
+- 保存配置时会将上一版保留为同目录的 `config.json.bak`。读取失败或保存时发现外部修改，程序将暂停写入并提示。请退出后修复配置或从备份恢复，再重新启动。暂停期间的规则修改只保留在内存中。
+- 日志位于 `%APPDATA%\WinRecall\winrecall.log`，每 500 条轮换，上一份为 `winrecall.log.1`。
 
 ```json
 {
@@ -138,5 +143,5 @@ MouseHook.cs         WH_MOUSE_LL、Ctrl+右键
 TeachMenu.cs         教学菜单
 ParentResolver.cs    Toolhelp 父进程解析
 AutoStart.cs         开机自启（任务计划程序）
-Log.cs               文件日志（最多 500 行，超出清空）
+Log.cs               文件日志（每 500 条轮换）
 ```

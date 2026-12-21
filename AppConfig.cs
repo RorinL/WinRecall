@@ -77,6 +77,11 @@ public sealed class ConfigStore : IDisposable
     private readonly object _sync = new();
     private readonly System.Windows.Forms.Timer _saveTimer;
     private bool _disposed;
+    private bool _canSave;
+    private string? _diskJson;
+    private string? _savedState;
+    public string? SaveWarning { get; private set; }
+    public event EventHandler? SaveWarningChanged;
 
     public ConfigStore()
     {
@@ -97,6 +102,10 @@ public sealed class ConfigStore : IDisposable
         (string path, bool portable) = ResolveConfigPath();
         ConfigPath = path;
         IsPortable = portable;
+        _canSave = false;
+        _diskJson = null;
+        _savedState = null;
+        SaveWarning = null;
 
         AppConfigData? loaded = null;
         if (File.Exists(ConfigPath))
@@ -104,22 +113,35 @@ public sealed class ConfigStore : IDisposable
             try
             {
                 string json = File.ReadAllText(ConfigPath, Encoding.UTF8);
-                loaded = JsonSerializer.Deserialize<AppConfigData>(json, JsonOptions);
+                loaded = JsonSerializer.Deserialize<AppConfigData>(json, JsonOptions)
+                    ?? throw new JsonException("配置内容为空");
+                _diskJson = json;
+                _canSave = true;
             }
             catch (Exception ex)
             {
-                AppLog.Error($"读取配置失败，使用默认配置: {ex.Message}");
+                SaveWarning = $"读取配置失败，已暂停保存。请修复配置或使用 .bak 恢复后重启。{ex.Message}";
+                AppLog.Error(SaveWarning);
             }
+        }
+        else
+        {
+            _canSave = true;
         }
 
         Data = loaded ?? new AppConfigData();
         Data.Rules ??= new List<WindowRule>();
+        Data.Rules.RemoveAll(rule => rule is null);
         NormalizeRules();
         EnsureTargetScreenDefault();
 
         AppLog.Info($"配置文件: {ConfigPath}（{(IsPortable ? "便携模式" : "APPDATA 模式")}，{Data.Rules.Count} 条规则）");
 
-        if (loaded == null)
+        if (loaded != null)
+        {
+            _savedState = JsonSerializer.Serialize(Data, JsonOptions);
+        }
+        else if (_canSave)
         {
             SaveNow();
         }
@@ -154,6 +176,19 @@ public sealed class ConfigStore : IDisposable
             try
             {
                 _saveTimer.Stop();
+                if (!_canSave) return;
+                string json = JsonSerializer.Serialize(Data, JsonOptions);
+                if (json == _savedState) return;
+
+                string? current = File.Exists(ConfigPath) ? File.ReadAllText(ConfigPath, Encoding.UTF8) : null;
+                if (current != _diskJson)
+                {
+                    _canSave = false;
+                    SaveWarning = "配置文件已被外部修改，暂停保存以保留外部更改。请重启 WinRecall。";
+                    AppLog.Warn(SaveWarning);
+                    SaveWarningChanged?.Invoke(this, EventArgs.Empty);
+                    return;
+                }
 
                 string? dir = Path.GetDirectoryName(ConfigPath);
                 if (!string.IsNullOrEmpty(dir))
@@ -161,31 +196,35 @@ public sealed class ConfigStore : IDisposable
                     Directory.CreateDirectory(dir);
                 }
 
-                string json = JsonSerializer.Serialize(Data, JsonOptions);
                 string tmp = ConfigPath + ".tmp";
                 File.WriteAllText(tmp, json, Utf8NoBom);
 
-                if (File.Exists(ConfigPath))
+                if (_diskJson != null)
                 {
-                    try
-                    {
-                        File.Replace(tmp, ConfigPath, null);
-                    }
-                    catch
-                    {
-                        File.Move(tmp, ConfigPath, overwrite: true);
-                    }
+                    File.Replace(tmp, ConfigPath, ConfigPath + ".bak");
                 }
                 else
                 {
                     File.Move(tmp, ConfigPath);
                 }
 
+                _diskJson = _savedState = json;
+                if (SaveWarning != null)
+                {
+                    SaveWarning = null;
+                    SaveWarningChanged?.Invoke(this, EventArgs.Empty);
+                }
                 AppLog.Debug($"配置已保存: {ConfigPath}");
             }
             catch (Exception ex)
             {
-                AppLog.Error($"保存配置失败: {ex.Message}");
+                string warning = $"保存配置失败: {ex.Message}";
+                AppLog.Error(warning);
+                if (warning != SaveWarning)
+                {
+                    SaveWarning = warning;
+                    SaveWarningChanged?.Invoke(this, EventArgs.Empty);
+                }
             }
         }
     }

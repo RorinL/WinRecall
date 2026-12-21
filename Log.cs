@@ -4,7 +4,7 @@ namespace WinRecall;
 
 /// <summary>
 /// 轻量文件日志：写入 %APPDATA%\WinRecall\winrecall.log。
-/// 最多保留 500 行，达到上限后清空文件重新记录；日志不再显示在界面上。
+/// 每 500 条轮换，保留上一份日志。
 /// 任何线程都可安全调用。
 /// </summary>
 public static class AppLog
@@ -59,7 +59,7 @@ public static class AppLog
 
                 if (_lineCount >= MaxLines)
                 {
-                    File.WriteAllText(LogFilePath, string.Empty, Utf8NoBom);
+                    LogRotation.Rotate(LogFilePath);
                     _lineCount = 0;
                 }
 

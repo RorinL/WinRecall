@@ -53,7 +53,6 @@ public sealed class WindowMonitor : IDisposable
     private readonly Dictionary<IntPtr, long> _autoLearnSuppressUntil = new();
     private readonly Dictionary<IntPtr, long> _lastChange = new();
     private readonly Dictionary<IntPtr, int> _titleRetries = new();
-    private readonly Dictionary<uint, string> _processNames = new();
     private readonly Dictionary<string, Regex> _regexCache = new();
 
     private int _drainQueued;
@@ -196,7 +195,6 @@ public sealed class WindowMonitor : IDisposable
         _titleRetries.Clear();
         _boundWindows.Clear();
         _regexCache.Clear();
-        _processNames.Clear();
 
         if (wasRunning)
         {
@@ -424,6 +422,9 @@ public sealed class WindowMonitor : IDisposable
             return;
         }
 
+        _boundWindows.TryRemove(hwnd, out _);
+        _lastChange.Remove(hwnd);
+
         // 有该进程的规则但没命中：常见于游戏标题带动态后缀（如 "... (2)"）而规则是 Exact。
         if (_store.Data.Rules.Any(r =>
                 r.Enabled && string.Equals(r.ProcessName, processName, StringComparison.OrdinalIgnoreCase)))
@@ -581,11 +582,6 @@ public sealed class WindowMonitor : IDisposable
             return string.Empty;
         }
 
-        if (_processNames.TryGetValue(pid, out string? cached))
-        {
-            return cached;
-        }
-
         string name = string.Empty;
 
         try
@@ -605,11 +601,6 @@ public sealed class WindowMonitor : IDisposable
             {
                 name = Path.GetFileNameWithoutExtension(path);
             }
-        }
-
-        if (!string.IsNullOrEmpty(name))
-        {
-            _processNames[pid] = name;
         }
 
         return name;
@@ -705,6 +696,18 @@ public sealed class WindowMonitor : IDisposable
 
     // ---------------------------------------------------------------- 施放
 
+    internal static Rectangle RestoreBounds(WindowRule rule, Rectangle bounds, Rectangle work, Size current)
+    {
+        var size = rule.RestoreSize && rule.Width > 0 && rule.Height > 0
+            ? new Size(rule.Width, rule.Height) : current;
+        var desired = new Rectangle(new Point(bounds.X + rule.OffsetX, bounds.Y + rule.OffsetY), size);
+        // 保留有意跨屏、贴边和全屏的窗口，仅在标题栏区域完全不可达时纠正。
+        var topBand = new Rectangle(desired.X, desired.Y, desired.Width, Math.Min(32, desired.Height));
+        if (topBand.IntersectsWith(work)) return desired;
+        var clamped = ScreenLocator.ClampIntoWorkingArea(desired, work);
+        return new Rectangle(clamped.Location, size);
+    }
+
     private bool ApplyRule(IntPtr hwnd, WindowRule rule, Screen screen)
     {
         _boundWindows[hwnd] = rule.Id;
@@ -720,8 +723,9 @@ public sealed class WindowMonitor : IDisposable
             return false;
         }
 
-        int left = screen.Bounds.X + rule.OffsetX;
-        int top = screen.Bounds.Y + rule.OffsetY;
+        var desired = RestoreBounds(rule, screen.Bounds, screen.WorkingArea, current.Size);
+        int left = desired.Left;
+        int top = desired.Top;
         bool restoreSize = rule.RestoreSize && rule.Width > 0 && rule.Height > 0;
         bool moved;
 
@@ -1047,6 +1051,9 @@ public sealed class WindowMonitor : IDisposable
         }
     }
 
+    internal bool MatchesBinding(WindowRule rule, string processName, string title) =>
+        FindBestRule(processName, title)?.Id == rule.Id;
+
     private void LearnFromWindow(IntPtr hwnd)
     {
         if (!NativeMethods.IsWindow(hwnd) || !NativeMethods.IsWindowVisible(hwnd))
@@ -1069,7 +1076,7 @@ public sealed class WindowMonitor : IDisposable
 
         NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
         string processName = GetProcessName(pid);
-        if (!string.Equals(processName, rule.ProcessName, StringComparison.OrdinalIgnoreCase))
+        if (!MatchesBinding(rule, processName, NativeMethods.TryGetWindowText(hwnd)))
         {
             _boundWindows.TryRemove(hwnd, out _);
             return;
@@ -1090,9 +1097,9 @@ public sealed class WindowMonitor : IDisposable
 
         // DO NOT REMOVE: prevents rule poisoning when Sunshine is not streaming.
         // 虚拟屏离线时窗口会被暂时放到主屏；此时若把主屏坐标写回规则，规则就永久坏掉了。
-        if (screen.Primary && !ScreenLocator.RuleTargetsPrimary(rule, _store.Data))
+        if (!ScreenLocator.CanLearnOnScreen(rule, screen))
         {
-            AppLog.Warn($"自动记忆已跳过：新位置在主屏，而规则目标是非主屏/虚拟屏 [{rule.ProcessName}]");
+            AppLog.Warn($"自动记忆已跳过：规则屏幕离线或非主屏规则回退到主屏 [{rule.ProcessName}]");
             return;
         }
 

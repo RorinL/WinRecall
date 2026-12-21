@@ -60,6 +60,7 @@ public sealed class MainForm : Form
         BuildTray();
 
         _store.Changed += OnConfigChanged;
+        _store.SaveWarningChanged += OnSaveWarningChanged;
         _mouseHook.TeachRequested += OnTeachRequested;
         _mouseHook.MouseDownAnywhere += OnMouseDownAnywhere;
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
@@ -331,6 +332,7 @@ public sealed class MainForm : Form
         {
             HideToTray();
         }
+        if (_store.SaveWarning != null) OnSaveWarningChanged(this, EventArgs.Empty);
     }
 
     protected override void OnResize(EventArgs e)
@@ -362,6 +364,7 @@ public sealed class MainForm : Form
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        AppLog.Info($"主窗口关闭，原因 {e.CloseReason}，PID {Environment.ProcessId}");
         Shutdown();
         base.OnFormClosed(e);
     }
@@ -394,6 +397,7 @@ public sealed class MainForm : Form
 
     private void ExitApplication()
     {
+        AppLog.Info("收到托盘退出请求");
         _reallyExit = true;
         Close();
     }
@@ -439,6 +443,7 @@ public sealed class MainForm : Form
             _mouseHook.Dispose();
             _monitor.Dispose();
             _store.Changed -= OnConfigChanged;
+            _store.SaveWarningChanged -= OnSaveWarningChanged;
             _store.Dispose();
             _teachMenu.Dispose();
             _tray.Visible = false;
@@ -494,11 +499,20 @@ public sealed class MainForm : Form
     {
         string running = _monitor.IsRunning ? "运行中" : "已停止";
 
-        _statusLabel.Text = $"{running} | 规则 {_store.Data.Rules.Count} 条";
+        _statusLabel.Text = _store.SaveWarning == null
+            ? $"{running} | 规则 {_store.Data.Rules.Count} 条"
+            : $"{running} | 配置未保存";
         _toggleButton.Text = _monitor.IsRunning ? "停止运行" : "启动运行";
         _trayStart.Enabled = !_monitor.IsRunning;
         _trayStop.Enabled = _monitor.IsRunning;
-        _tray.Text = $"WinRecall — {running}";
+        _tray.Text = $"WinRecall — {_statusLabel.Text}";
+    }
+
+    private void OnSaveWarningChanged(object? sender, EventArgs e)
+    {
+        UpdateStatus();
+        if (_store.SaveWarning is string warning)
+            _tray.ShowBalloonTip(5000, "WinRecall 配置未保存", warning, ToolTipIcon.Warning);
     }
 
     // ---------------------------------------------------------------- 配置与列表

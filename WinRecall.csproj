@@ -22,6 +22,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="tests/**/*.cs" />
     <!-- 作为资源嵌入，供窗体/托盘在运行时加载多尺寸图标 -->
     <EmbeddedResource Include="icon.ico" LogicalName="WinRecall.icon.ico" />
   </ItemGroup>
