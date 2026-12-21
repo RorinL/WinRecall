@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <Platforms>x64</Platforms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>icon.ico</ApplicationIcon>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <AssemblyName>WinRecall</AssemblyName>
+    <RootNamespace>WinRecall</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>WinRecall</Product>
+    <Description>记住窗口位置并移动到指定屏幕的常驻小工具</Description>
+    <!-- manifest 中的 dpiAware/dpiAwareness 是按计划保留的权威声明，忽略 WinForms SDK 的重复配置提示 -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 作为资源嵌入，供窗体/托盘在运行时加载多尺寸图标 -->
+    <EmbeddedResource Include="icon.ico" LogicalName="WinRecall.icon.ico" />
+  </ItemGroup>
+
+</Project>

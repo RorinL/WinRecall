@@ -1,0 +1,10 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.log
+*.log.*
+config.json
+config.json.*
+*.dmp
